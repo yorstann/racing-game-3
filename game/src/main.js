@@ -152,11 +152,14 @@ const rearCam = new THREE.PerspectiveCamera(55, 256 / 80, 0.1, 4000);
   }
 
   // Instrument binnacle (cluster hood) over the right half of the dash.
-  const binnacle = add(box(0.76, 0.32, 0.16, dashMat), 0.26, -0.26, -0.86);
+  // Kept LOW and flat so the dials stay below the road view: their tops
+  // sit well under the horizon instead of cutting across mid-screen.
+  const binnacle = add(box(0.62, 0.20, 0.16, dashMat), 0.17, -0.365, -0.86);
   binnacle.rotation.x = -0.30;
 
-  // Analog dials: tachometer left of the wheel, speedometer in front of
-  // the driver (right). Canvas faces, redrawn live at 10 Hz.
+  // Analog dials: tachometer left, speedometer right of it — both low on
+  // the dash (centres y=-0.36) and a touch smaller (r=0.075) so the road
+  // ahead stays clear. Canvas faces, redrawn live at 10 Hz.
   const tachCanvas = document.createElement('canvas');
   tachCanvas.width = 256; tachCanvas.height = 256;
   const speedoCanvas = document.createElement('canvas');
@@ -167,17 +170,17 @@ const rearCam = new THREE.PerspectiveCamera(55, 256 / 80, 0.1, 4000);
   speedoTex.colorSpace = THREE.SRGBColorSpace;
   const rimMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.35, metalness: 0.7 });
   const dialFace = (tex, x, y) => {
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.095, 40), new THREE.MeshBasicMaterial({ map: tex }));
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.075, 40), new THREE.MeshBasicMaterial({ map: tex }));
     face.position.set(x, y, -0.77);
     face.rotation.x = -0.30;
     dash.add(face);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 32), rimMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.010, 8, 32), rimMat);
     rim.position.set(x, y, -0.77);
     rim.rotation.x = -0.30;
     dash.add(rim);
   };
-  dialFace(tachTex, 0.10, -0.26);
-  dialFace(speedoTex, 0.44, -0.19);
+  dialFace(tachTex, 0.04, -0.36);
+  dialFace(speedoTex, 0.30, -0.36);
   dash.userData.tachCtx = tachCanvas.getContext('2d');
   dash.userData.tachTex = tachTex;
   dash.userData.speedoCtx = speedoCanvas.getContext('2d');
@@ -189,32 +192,36 @@ const rearCam = new THREE.PerspectiveCamera(55, 256 / 80, 0.1, 4000);
   screenCanvas.width = 256; screenCanvas.height = 128;
   const screenTex = new THREE.CanvasTexture(screenCanvas);
   screenTex.colorSpace = THREE.SRGBColorSpace;
-  add(box(0.42, 0.24, 0.10, black), -0.32, -0.42, -0.90);
+  add(box(0.42, 0.22, 0.10, black), -0.32, -0.40, -0.90);
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.36, 0.18),
     new THREE.MeshBasicMaterial({ map: screenTex }),
   );
-  screen.position.set(-0.32, -0.42, -0.84);
+  screen.position.set(-0.32, -0.40, -0.84);
   screen.rotation.x = 0;
   dash.add(screen);
   dash.userData.screenCtx = screenCanvas.getContext('2d');
   dash.userData.screenTex = screenTex;
 
   // Steering column + wheel (right-hand drive). Spokes and hub are light
-  // metal so they read against the dark rim and dash.
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.21, 12), dark);
-  column.position.set(0.38, -0.455, -0.82);
-  column.rotation.x = 1.326;
+  // metal so they read against the dark rim and dash. The wheel is
+  // smaller and higher than before (centre y=-0.305, r=0.088) so the
+  // whole rim — hub, spokes and all — fits inside the frame even at the
+  // narrowest (low-speed) field of view; the column runs from the panel
+  // up to the hub.
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.30, 12), dark);
+  column.position.set(0.44, -0.40, -0.84);
+  column.rotation.x = 1.10;
   dash.add(column);
   const wheelGroup = new THREE.Group();
-  wheelGroup.position.set(0.38, -0.43, -0.72);
-  wheelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.025, 10, 28), dark));
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 16), trimMat);
+  wheelGroup.position.set(0.44, -0.305, -0.72);
+  wheelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.017, 10, 28), dark));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.045, 16), trimMat);
   hub.rotation.x = Math.PI / 2;
   wheelGroup.add(hub);
   for (const a of [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6]) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.10, 0.014), trimMat);
-    spoke.position.set(Math.cos(a) * 0.058, Math.sin(a) * 0.058, 0);
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.082, 0.012), trimMat);
+    spoke.position.set(Math.cos(a) * 0.044, Math.sin(a) * 0.044, 0);
     spoke.rotation.z = a - Math.PI / 2;
     wheelGroup.add(spoke);
   }
