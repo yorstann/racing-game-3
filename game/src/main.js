@@ -118,33 +118,129 @@ PICKABLE.forEach((d, i) => {
 });
 
 // --- cockpit dash (rides on the camera) -------------------------------------
+// Right-hand drive (Indonesian cars): the wheel and column sit on the
+// RIGHT of the dash, the speedometer in front of the driver, the
+// tachometer beside it, and a digital cluster screen on the centre stack.
+// All positions are in camera space: the camera looks down -Z, so -Z is
+// forward and smaller |z| is closer to the driver.
 const dash = new THREE.Group();
+const mirrorRT = new THREE.WebGLRenderTarget(256, 80);
+mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
+mirrorRT.texture.wrapS = THREE.RepeatWrapping;
+mirrorRT.texture.repeat.x = -1; // a mirror flips left-right
+mirrorRT.texture.offset.x = 1;
+const rearCam = new THREE.PerspectiveCamera(55, 256 / 80, 0.1, 4000);
 {
   const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-  // No dash panel: the car's own red hood already fills the bottom of
-  // the view, and a panel mesh reads as a flat black wedge.
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 8, 20), dark);
-  wheel.position.set(0, -0.44, -0.95);
-  dash.add(wheel);
-  dash.userData.wheel = wheel;
-  for (const x of [-0.85, 0.85]) {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.45, 0.03), dark);
-    pillar.position.set(x, 0.0, -1.1);
-    pillar.rotation.z = x > 0 ? -0.15 : 0.15;
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.35, metalness: 0.6 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.9 });
+  const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const add = (m, x, y, z) => { m.position.set(x, y, z); dash.add(m); return m; };
+
+  // Dashboard panel, top pad and a bright trim strip on the pad's face.
+  const panel = add(box(2.9, 0.34, 0.24, dashMat), 0, -0.52, -1.02);
+  panel.rotation.x = -0.15;
+  const pad = add(box(2.9, 0.05, 0.26, dashMat), 0, -0.345, -1.0);
+  pad.rotation.x = -0.15;
+  add(box(2.9, 0.022, 0.02, trimMat), 0, -0.345, -0.865);
+
+  // Air vents on the dash face, left and right.
+  for (const x of [-0.85, 0.88]) {
+    add(box(0.16, 0.05, 0.02, black), x, -0.42, -0.885);
+    for (const dy of [-0.012, 0.012]) add(box(0.14, 0.006, 0.005, trimMat), x, -0.42 + dy, -0.872);
+  }
+
+  // Instrument binnacle (cluster hood) over the right half of the dash.
+  const binnacle = add(box(0.76, 0.32, 0.16, dashMat), 0.26, -0.26, -0.86);
+  binnacle.rotation.x = -0.30;
+
+  // Analog dials: tachometer left of the wheel, speedometer in front of
+  // the driver (right). Canvas faces, redrawn live at 10 Hz.
+  const tachCanvas = document.createElement('canvas');
+  tachCanvas.width = 256; tachCanvas.height = 256;
+  const speedoCanvas = document.createElement('canvas');
+  speedoCanvas.width = 256; speedoCanvas.height = 256;
+  const tachTex = new THREE.CanvasTexture(tachCanvas);
+  const speedoTex = new THREE.CanvasTexture(speedoCanvas);
+  tachTex.colorSpace = THREE.SRGBColorSpace;
+  speedoTex.colorSpace = THREE.SRGBColorSpace;
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.35, metalness: 0.7 });
+  const dialFace = (tex, x, y) => {
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.095, 40), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.set(x, y, -0.77);
+    face.rotation.x = -0.30;
+    dash.add(face);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 32), rimMat);
+    rim.position.set(x, y, -0.77);
+    rim.rotation.x = -0.30;
+    dash.add(rim);
+  };
+  dialFace(tachTex, 0.10, -0.26);
+  dialFace(speedoTex, 0.44, -0.19);
+  dash.userData.tachCtx = tachCanvas.getContext('2d');
+  dash.userData.tachTex = tachTex;
+  dash.userData.speedoCtx = speedoCanvas.getContext('2d');
+  dash.userData.speedoTex = speedoTex;
+
+  // Digital cluster screen on the centre stack: gear, lap, position,
+  // race time and a boost bar, lit so it stays legible in sunset light.
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 256; screenCanvas.height = 128;
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+  add(box(0.42, 0.24, 0.10, black), -0.32, -0.42, -0.90);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.36, 0.18),
+    new THREE.MeshBasicMaterial({ map: screenTex }),
+  );
+  screen.position.set(-0.32, -0.42, -0.84);
+  screen.rotation.x = 0;
+  dash.add(screen);
+  dash.userData.screenCtx = screenCanvas.getContext('2d');
+  dash.userData.screenTex = screenTex;
+
+  // Steering column + wheel (right-hand drive). Spokes and hub are light
+  // metal so they read against the dark rim and dash.
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.21, 12), dark);
+  column.position.set(0.38, -0.455, -0.82);
+  column.rotation.x = 1.326;
+  dash.add(column);
+  const wheelGroup = new THREE.Group();
+  wheelGroup.position.set(0.38, -0.43, -0.72);
+  wheelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.025, 10, 28), dark));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 16), trimMat);
+  hub.rotation.x = Math.PI / 2;
+  wheelGroup.add(hub);
+  for (const a of [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6]) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.10, 0.014), trimMat);
+    spoke.position.set(Math.cos(a) * 0.058, Math.sin(a) * 0.058, 0);
+    spoke.rotation.z = a - Math.PI / 2;
+    wheelGroup.add(spoke);
+  }
+  dash.add(wheelGroup);
+  dash.userData.wheel = wheelGroup;
+
+  // Rear-view mirror: a live render of the road behind (see updateMirror),
+  // framed, on a stalk from the roof header bar.
+  add(box(2.6, 0.08, 0.05, dashMat), 0, 0.52, -1.0);
+  add(box(0.03, 0.10, 0.02, dark), 0, 0.425, -1.02);
+  add(box(0.34, 0.13, 0.02, black), 0, 0.34, -1.035);
+  const mirror = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.30, 0.09),
+    new THREE.MeshBasicMaterial({ map: mirrorRT.texture }),
+  );
+  mirror.position.set(0, 0.34, -1.02);
+  dash.add(mirror);
+
+  // A-pillars: slanted, from the dash corners up to the roof line.
+  for (const s of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.25, 0.05), dashMat);
+    pillar.position.set(s * 1.10, 0.0, -0.98);
+    pillar.rotation.z = -s * 0.14;
+    pillar.rotation.x = 0.06;
     dash.add(pillar);
   }
-  const mirrorCanvas = document.createElement('canvas');
-  mirrorCanvas.width = 128;
-  mirrorCanvas.height = 40;
-  const mirrorTex = new THREE.CanvasTexture(mirrorCanvas);
-  const mirror = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.3, 0.09),
-    new THREE.MeshBasicMaterial({ map: mirrorTex }),
-  );
-  mirror.position.set(0, 0.34, -1.05);
-  dash.add(mirror);
-  dash.userData.mirrorCanvas = mirrorCanvas;
-  dash.userData.mirrorTex = mirrorTex;
   dash.visible = false;
 }
 camera.add(dash);
@@ -164,6 +260,7 @@ let shakeAmp = 0;
 let resultsShown = false;
 let finishCelebrated = false;
 let mirrorTick = 0;
+let dialTick = 1; // start high so the dials draw on the first cockpit frame
 
 const raceView = () => ({
   player,
@@ -386,6 +483,8 @@ function updateCamera(dt, time) {
     camera.position.x += shX * 0.4;
     camera.position.y += shY * 0.4;
     dash.userData.wheel.rotation.z = -st.steerVis * 1.15;
+    dialTick += dt;
+    if (dialTick >= 0.1) { dialTick = 0; updateDashDisplays(); }
     updateMirror(dt);
     return;
   }
@@ -412,35 +511,159 @@ function updateCamera(dt, time) {
   camera.lookAt(camLook);
 }
 
-// Rear-view mirror: a tiny canvas sketch of the road behind.
+// --- cockpit dials + cluster screen (redrawn live, 10 Hz) ------------------
+function drawGaugeFace(g, opts) {
+  const C = 128, R = 120;
+  const labels = opts.labels;
+  const major = labels.length - 1;
+  g.clearRect(0, 0, 256, 256);
+  const grad = g.createRadialGradient(C, C, 20, C, C, R);
+  grad.addColorStop(0, '#1f2937');
+  grad.addColorStop(1, '#030712');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#4b5563'; g.lineWidth = 5;
+  g.beginPath(); g.arc(C, C, R - 3, 0, Math.PI * 2); g.stroke();
+  const ang = (frac) => ((135 + frac * 270) * Math.PI) / 180;
+  // Redline arc (tach) and boost arc (speedo).
+  if (opts.redlineFrom != null) {
+    g.strokeStyle = '#ef4444'; g.lineWidth = 9;
+    g.beginPath(); g.arc(C, C, R - 14, ang(opts.redlineFrom), ang(1)); g.stroke();
+  }
+  if (opts.boostFrac != null && opts.boostFrac > 0) {
+    g.strokeStyle = '#22d3ee'; g.lineWidth = 9;
+    g.beginPath(); g.arc(C, C, R - 14, ang(0), ang(opts.boostFrac)); g.stroke();
+  }
+  // Ticks + labels.
+  g.fillStyle = '#e5e7eb';
+  g.strokeStyle = '#e5e7eb';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const tick = (frac, len, w) => {
+    const a = ang(frac);
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(C + Math.cos(a) * (R - 8 - len), C + Math.sin(a) * (R - 8 - len));
+    g.lineTo(C + Math.cos(a) * (R - 8), C + Math.sin(a) * (R - 8));
+    g.stroke();
+  };
+  for (let i = 0; i <= major; i++) {
+    const frac = i / major;
+    tick(frac, 14, 4);
+    const a = ang(frac);
+    g.font = '700 24px Arial, sans-serif';
+    g.fillText(labels[i], C + Math.cos(a) * (R - 44), C + Math.sin(a) * (R - 44));
+    if (i < major) tick(frac + 0.5 / major, 8, 2);
+  }
+  // Sub-label (gear / BOOST) and unit, under the hub.
+  if (opts.sub) {
+    g.fillStyle = opts.subColor || '#fde68a';
+    g.font = '900 40px Arial, sans-serif';
+    g.fillText(opts.sub, C, C + 62);
+  }
+  if (opts.unit) {
+    g.fillStyle = '#9ca3b8';
+    g.font = '700 20px Arial, sans-serif';
+    g.fillText(opts.unit, C, C + 88);
+  }
+  // Needle on top, then the hub cap.
+  const na = ang(opts.needleFrac);
+  g.strokeStyle = opts.needleColor || '#ef4444';
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(C - Math.cos(na) * 14, C - Math.sin(na) * 14);
+  g.lineTo(C + Math.cos(na) * 92, C + Math.sin(na) * 92);
+  g.stroke();
+  g.fillStyle = '#1f2937';
+  g.beginPath(); g.arc(C, C, 13, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#9ca3af'; g.lineWidth = 3;
+  g.beginPath(); g.arc(C, C, 13, 0, Math.PI * 2); g.stroke();
+}
+
+function drawScreen(g, gear, lap, pos, time, boostFrac) {
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#1e293b');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = '#22d3ee'; g.lineWidth = 3;
+  g.strokeRect(2, 2, 252, 124);
+  // Big gear, left.
+  g.textAlign = 'center';
+  g.fillStyle = '#94a3b8';
+  g.font = '700 15px Arial, sans-serif';
+  g.fillText('GEAR', 48, 22);
+  g.fillStyle = '#fde68a';
+  g.font = '900 64px Arial, sans-serif';
+  g.fillText(String(gear), 48, 78);
+  // Lap / position / time, right.
+  g.textAlign = 'left';
+  g.fillStyle = '#f8fafc';
+  g.font = '700 24px Arial, sans-serif';
+  g.fillText(`LAP ${lap}/3`, 108, 36);
+  g.fillText(`P${pos}`, 108, 66);
+  g.fillStyle = '#67e8f9';
+  g.font = '700 22px Arial, sans-serif';
+  g.fillText(hud.fmtTime(time), 108, 96);
+  // Boost bar along the bottom.
+  g.fillStyle = '#1e293b';
+  g.fillRect(12, 110, 232, 8);
+  if (boostFrac > 0) {
+    const bg = g.createLinearGradient(12, 0, 244, 0);
+    bg.addColorStop(0, '#22d3ee');
+    bg.addColorStop(1, '#f59e0b');
+    g.fillStyle = bg;
+    g.fillRect(12, 110, 232 * boostFrac, 8);
+  }
+}
+
+function updateDashDisplays() {
+  const kmh = Math.abs(player.speed) * 3.6;
+  const gear = Math.min(6, 1 + Math.floor(kmh / 35));
+  const rpm = 2000 + ((kmh % 35) / 35) * 6000;
+  const boostFrac = Math.max(0, Math.min(1, player.boostTime / 1.6));
+  drawGaugeFace(dash.userData.tachCtx, {
+    labels: ['0', '1', '2', '3', '4', '5', '6', '7', '8'],
+    redlineFrom: 6.5 / 8, needleFrac: clamp(rpm / 8000, 0, 1),
+    sub: String(gear), subColor: '#fde68a', unit: 'RPM ×1000',
+  });
+  drawGaugeFace(dash.userData.speedoCtx, {
+    labels: ['0', '40', '80', '120', '160', '200', '240', '280'],
+    needleFrac: clamp(kmh / 280, 0, 1), boostFrac,
+    sub: boostFrac > 0 ? 'BOOST' : '', subColor: '#22d3ee', unit: 'km/h',
+  });
+  drawScreen(
+    dash.userData.screenCtx, gear, Math.min(player.lap, 3),
+    rankCars(carStates).get(player) || 6, raceTime, boostFrac,
+  );
+  dash.userData.tachTex.needsUpdate = true;
+  dash.userData.speedoTex.needsUpdate = true;
+  dash.userData.screenTex.needsUpdate = true;
+}
+
+// Rear-view mirror: a real second render pass. A small camera behind the
+// car looks back down the road into a 256x80 target; the mirror plane
+// shows that texture (flipped, as a mirror should be). Updated ~8 Hz so
+// it stays cheap; it never touches physics, so it cannot change the race.
+let mirrorMs = 0;
 function updateMirror(dt) {
   mirrorTick += dt;
   if (mirrorTick < 0.12) return;
   mirrorTick = 0;
-  const c = dash.userData.mirrorCanvas;
-  const g = c.getContext('2d');
-  g.fillStyle = '#000000';
-  g.fillRect(0, 0, 128, 40);
-  g.strokeStyle = '#334155';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(44, 40);
-  g.lineTo(60, 0);
-  g.moveTo(84, 40);
-  g.lineTo(68, 0);
-  g.stroke();
-  for (const other of carStates) {
-    if (other === player) continue;
-    const ds = player.s - other.s;
-    if (ds <= 0 || ds > 70) continue;
-    const x = 64 + clamp(other.lat - player.lat, -6, 6) * 7;
-    const y = 34 - (ds / 70) * 26;
-    g.fillStyle = `#${other.driver.color.toString(16).padStart(6, '0')}`;
-    g.beginPath();
-    g.arc(x, y, 4.5 - ds / 28, 0, Math.PI * 2);
-    g.fill();
-  }
-  dash.userData.mirrorTex.needsUpdate = true;
+  const at = trackAt(track, player.s);
+  const fwd = at.tangent;
+  rearCam.position.copy(at.pos).addScaledVector(fwd, -1.2);
+  rearCam.position.y = at.pos.y + 1.55;
+  tmpV.copy(at.pos).addScaledVector(fwd, -30);
+  tmpV.y = at.pos.y + 0.4;
+  rearCam.lookAt(tmpV);
+  const t0 = performance.now();
+  renderer.setRenderTarget(mirrorRT);
+  renderer.render(scene, rearCam);
+  renderer.setRenderTarget(null);
+  const ms = performance.now() - t0;
+  mirrorMs = mirrorMs * 0.9 + ms * 0.1;
+  window.__mirrorMs = mirrorMs;
 }
 
 // --- particles ---------------------------------------------------------------
@@ -679,6 +902,11 @@ function stageShot(kind) {
     player.s = track.length * 0.2;
     player.lat = 1.5;
     player.speed = 52;
+    // One rival just behind so the rear-view mirror shows a car behind.
+    const behind = carStates.find((c) => c !== player);
+    behind.s = player.s - 12;
+    behind.lat = 2.5;
+    behind.speed = 52;
     fastForward(1.0);
     state = 'shot';
     snapCamera();
