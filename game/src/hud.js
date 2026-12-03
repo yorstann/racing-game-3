@@ -36,7 +36,7 @@ export class Hud {
     const boostPct = Math.round((player.boostTime / 1.6) * 100);
     this.el.boostfill.style.width = `${Math.max(0, Math.min(100, boostPct))}%`;
     this.el.boostwrap.style.opacity = player.boostTime > 0 ? '1' : '0.55';
-    this.el.camlabel.textContent = race.cameraName.toUpperCase();
+    this.el.camlabel.textContent = `CAMERA: ${race.cameraName.toUpperCase()}`;
     this.drawMinimap(cars, player, track);
     if (this.msgTimer > 0) {
       this.msgTimer -= 1 / 60;

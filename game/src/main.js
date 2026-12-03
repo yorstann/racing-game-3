@@ -204,24 +204,24 @@ const rearCam = new THREE.PerspectiveCamera(55, 256 / 80, 0.1, 4000);
   dash.userData.screenTex = screenTex;
 
   // Steering column + wheel (right-hand drive). Spokes and hub are light
-  // metal so they read against the dark rim and dash. The wheel is
-  // smaller and higher than before (centre y=-0.305, r=0.088) so the
-  // whole rim — hub, spokes and all — fits inside the frame even at the
-  // narrowest (low-speed) field of view; the column runs from the panel
-  // up to the hub.
+  // metal so they read against the dark rim and dash. The wheel is a touch
+  // bigger than before (r=0.098, centre x=0.455) so it reads better, but
+  // still fully inside the frame even at the narrowest (low-speed) field
+  // of view, and shifted right so it does not cover the speedometer any
+  // more than before; the column runs from the panel up to the hub.
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.30, 12), dark);
-  column.position.set(0.44, -0.40, -0.84);
+  column.position.set(0.45, -0.40, -0.84);
   column.rotation.x = 1.10;
   dash.add(column);
   const wheelGroup = new THREE.Group();
-  wheelGroup.position.set(0.44, -0.305, -0.72);
-  wheelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.017, 10, 28), dark));
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.045, 16), trimMat);
+  wheelGroup.position.set(0.455, -0.30, -0.72);
+  wheelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.019, 10, 28), dark));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.045, 16), trimMat);
   hub.rotation.x = Math.PI / 2;
   wheelGroup.add(hub);
   for (const a of [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6]) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.082, 0.012), trimMat);
-    spoke.position.set(Math.cos(a) * 0.044, Math.sin(a) * 0.044, 0);
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.092, 0.012), trimMat);
+    spoke.position.set(Math.cos(a) * 0.049, Math.sin(a) * 0.049, 0);
     spoke.rotation.z = a - Math.PI / 2;
     wheelGroup.add(spoke);
   }
@@ -840,6 +840,9 @@ input.bindHold(document.getElementById('btnRight'), 'right');
 input.bindHold(document.getElementById('btnGas'), 'up');
 input.bindHold(document.getElementById('btnBrake'), 'brake');
 document.getElementById('btnGas').addEventListener('pointerdown', () => audio.ensure());
+// Camera button: same action as the C key, for touch screens with no
+// keyboard — each tap cycles chase -> hood -> cockpit.
+input.bindTap(document.getElementById('camlabel'), 'KeyC');
 
 // --- fast-forward + screenshot staging ---------------------------------------
 function fastForward(seconds) {

@@ -23,7 +23,7 @@
   #boostfill { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #f59e0b); }
   #boostlabel { font-size: 11px; font-weight: 800; letter-spacing: 2px; margin-top: 3px; }
   #minimap { left: 16px; bottom: 16px; border: 1px solid rgba(255,255,255,0.35); border-radius: 6px; background: rgba(2,6,23,0.55); }
-  #camlabel { left: 16px; bottom: 178px; font-size: 12px; font-weight: 800; letter-spacing: 2px; opacity: 0.85; }
+  #camlabel { left: 16px; bottom: 178px; font-size: 13px; font-weight: 800; letter-spacing: 2px; opacity: 0.95; pointer-events: auto; cursor: pointer; background: rgba(2,6,23,0.6); border: 1px solid rgba(255,255,255,0.55); border-radius: 22px; padding: 12px 18px; color: #f8fafc; font-family: Arial, Helvetica, sans-serif; }
   #hint { right: 18px; top: 14px; text-align: right; font-size: 12px; font-weight: 700; line-height: 1.6; opacity: 0.85; }
   #msg { top: 26%; left: 50%; transform: translateX(-50%); text-align: center; font-size: 46px; font-weight: 900; letter-spacing: 2px; }
   #msgsub { top: 26%; left: 50%; transform: translateX(-50%); text-align: center; font-size: 20px; font-weight: 800; margin-top: 56px; }
@@ -81,7 +81,7 @@
   <div id="boostlabel">BOOST</div>
 </div>
 <canvas class="hud" id="minimap" width="220" height="150"></canvas>
-<div class="hud" id="camlabel">CHASE</div>
+<button class="hud" id="camlabel" type="button">CAMERA: CHASE</button>
 <div class="hud" id="msg"></div>
 <div class="hud" id="msgsub"></div>
 <div class="hud" id="countdown"></div>
